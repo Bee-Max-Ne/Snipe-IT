@@ -574,6 +574,13 @@ class Asset extends Depreciable
     }
 
     /**
+     * [TRỤ CỘT 1 - BÓC TÁCH MÃ NGUỒN TẦNG THẤP & TRỤ CỘT 3 - RỦI RO TRẠNG THÁI TÀI SẢN]
+     * Kịch bản / Chức năng: Kiểm tra tính khả dụng để cấp phát của tài sản (Deployable & Unassigned)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: availableForCheckout()
+     * Nghiệp vụ: Xác nhận tài sản chưa gán cho ai, chưa bị xóa mềm, trạng thái deployable = 1 và không bị lưu trữ (TC-CO-01, TC-CO-03).
+     *
      * Determines if an asset is available for checkout.
      * This checks to see if it's checked out to an invalid (deleted) user
      * OR if the assigned_to and deleted_at fields on the asset are empty AND
@@ -605,6 +612,16 @@ class Asset extends Depreciable
         return false;
     }
 
+    /**
+     * [TRỤ CỘT 3 - ĐÁNH GIÁ RỦI RO NGHIỆP VỤ & TRỤ CỘT 4 - CHỐNG CHECKIN LẶP LẦN HAI]
+     * Kịch bản / Chức năng: Kiểm tra tính khả dụng để thu hồi của tài sản (Đang được mượn)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: availableForCheckIn()
+     * Nghiệp vụ: Xác nhận tài sản hiện đang được gán (assigned_to != null) để cho phép thực hiện thu hồi.
+     *
+     * @return bool
+     */
     public function availableForCheckIn()
     {
         if ($this->assigned_to == '') {
@@ -622,6 +639,13 @@ class Asset extends Depreciable
     }
 
     /**
+     * [TRỤ CỘT 1 - BÓC TÁCH MÃ NGUỒN QUAN HỆ ĐA HÌNH & TRỤ CỘT 3 - BẢO VỆ TOÀN VẸN ZERO-MUTATION]
+     * Kịch bản / Chức năng: Thực hiện cấp phát tài sản cho đối tượng nhận đa hình (User, Location, Asset)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: checkOut($target, $admin = null, $checkout_at = null, $expected_checkin = null, $note = null, $name = null, $location = null, bool $signInPlace = false)
+     * Nghiệp vụ: Gán đối tượng đa hình assignedTo, cập nhật thời điểm last_checkout, vị trí và ngăn chặn cấp phát cho chính mình.
+     *
      * Checks the asset out to the target
      *
      * @todo The admin parameter is never used. Can probably be removed.

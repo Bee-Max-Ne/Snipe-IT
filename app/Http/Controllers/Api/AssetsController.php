@@ -1125,13 +1125,12 @@ class AssetsController extends Controller
             ];
         }
 
-        // The PATCH/PUT update path accepts assigned_user / assigned_asset /
-        // assigned_location for backwards compatibility with older callers,
-        // but that meant a role with only assets.edit (and an explicit deny
-        // on assets.checkout) could still trigger $asset->checkOut() and
-        // record a checkout event, bypassing the permission entirely.
-        // Enforce the same authorization the dedicated checkout endpoint
-        // requires whenever the update payload asks for a checkout.
+        // ==============================================================================
+        // [TRỤ CỘT 3 - RỦI RO BẢO MẬT & PHÂN QUYỀN]: Chốt chặn quyền assets.checkout khi cập nhật
+        // Đường dẫn cập nhật PATCH/PUT cho phép truyền assigned_user/assigned_asset/assigned_location
+        // nhằm tương thích ngược. Chốt chặn này ngăn chặn người dùng chỉ có quyền assets.edit
+        // thực hiện cấp phát lậu (bypassing permission) mà không có quyền assets.checkout.
+        // ==============================================================================
         if ($requestedCheckout && ! Gate::allows('checkout', $asset)) {
             return [
                 'success' => false,
@@ -1143,14 +1142,13 @@ class AssetsController extends Controller
             ];
         }
 
-        // Same as the dedicated checkout endpoint: an asset is only eligible
-        // for checkout when it is not currently assigned to anyone and its
-        // status is deployable / not archived. Rejecting here blocks
-        //   (a) reassigning an already-checked-out asset without an
-        //       intervening checkin (which the pre-fix code allowed and
-        //       recorded as two consecutive checkout events), and
-        //   (b) checking out an asset in a Pending / non-deployable status.
-        // availableForCheckout() covers both. See App\Models\Asset::availableForCheckout.
+        // ==============================================================================
+        // [TRỤ CỘT 1 - BÓC TÁCH MÃ NGUỒN]: Kiểm tra điều kiện khả dụng availableForCheckout()
+        // Tài sản chỉ đủ điều kiện cấp phát khi chưa được gán cho ai và ở trạng thái deployable.
+        // Chốt chặn này ngăn ngừa:
+        //   (a) Tái cấp phát tài sản đang được mượn mà chưa hoàn tất thu hồi (intervening checkin).
+        //   (b) Cấp phát tài sản đang ở trạng thái Chờ xử lý (Pending) hoặc Không khả dụng (non-deployable).
+        // ==============================================================================
         if ($requestedCheckout && ! $asset->availableForCheckout()) {
             return [
                 'success' => false,
@@ -1168,14 +1166,16 @@ class AssetsController extends Controller
             }
 
             if ($requestedCheckout) {
-                // Concurrency guard, same shape as Api\AssetsController::checkout.
-                // availableForCheckout() at line 1067 ran outside the transaction;
-                // without a row lock, two racing PATCH requests that both include
-                // assigned_user / assigned_asset / assigned_location could each
-                // pass that check and both proceed through checkOut(), producing
-                // duplicate checkout-history rows and a doubled checkout_counter.
-                // Re-fetch the row under lockForUpdate and re-check availability
-                // against the locked snapshot before invoking checkOut.
+                // ==============================================================================
+                // [TRỤ CỘT 1 - BÓC TÁCH MÃ NGUỒN & TRỤ CỘT 3 - RỦI RO TRANH CHẤP RACE CONDITION]
+                // Cơ chế khóa hàng bi quan (Pessimistic Row Lock: lockForUpdate) bên trong DB::transaction.
+                // Do hàm availableForCheckout() phía trên chạy ngoài transaction trên snapshot chưa khóa,
+                // hai request PATCH đồng thời có thể cùng thấy tài sản khả dụng và cùng checkout(),
+                // dẫn đến lỗi cấp phát trùng (Double-Allocation) và tăng sai bộ đếm checkout_counter.
+                // Lệnh lockForUpdate()->first() thực hiện khóa độc quyền X-Lock trên hàng MySQL InnoDB,
+                // buộc request thứ 2 phải chờ và đọc lại trạng thái mới nhất (available = false) để từ chối.
+                // Đây là lý do bắt buộc phải dùng MySQL thật trong K16 Testcontainers thay vì SQLite.
+                // ==============================================================================
                 $locked = Asset::whereKey($asset->id)->lockForUpdate()->first();
                 if (! $locked || ! $locked->availableForCheckout()) {
                     return false;
@@ -1335,6 +1335,12 @@ class AssetsController extends Controller
     }
 
     /**
+     * Kịch bản / Chức năng: Cấp phát tài sản qua mã thẻ tài sản (Checkout by Asset Tag)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: checkoutByTag(AssetCheckoutRequest $request, $tag): JsonResponse
+     * Nghiệp vụ: Tra cứu tài sản bằng mã asset_tag và chuyển tiếp sang luồng cấp phát checkout().
+     *
      * Checkout an asset by its tag.
      *
      * @author [N. Butler]
@@ -1354,6 +1360,12 @@ class AssetsController extends Controller
     }
 
     /**
+     * Kịch bản / Chức năng: Cấp phát tài sản cho đối tượng đa hình (User, Asset, Location) và khóa bi quan
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: checkout(AssetCheckoutRequest $request, $asset_id): JsonResponse
+     * Nghiệp vụ: Kiểm tra quyền, trạng thái khả dụng deployable, thực hiện DB::transaction kèm lockForUpdate() chống race condition.
+     *
      * Checkout an asset
      *
      * @author [A. Gianotto] [<snipe@snipe.net>]
@@ -1402,10 +1414,13 @@ class AssetsController extends Controller
             $error_payload['target_type'] = 'user';
         }
 
-        // withoutGlobalScopes above bypasses the SoftDeletes scope so we
-        // can distinguish "target not found" from "target in another company"
-        // for FMCS error messaging. Trashed targets must not be treated as
-        // valid checkout destinations though, so exclude them here.
+        // ==============================================================================
+        // [TRỤ CỘT 3 - TOÀN VẸN DỮ LIỆU & ZERO-MUTATION]: Chặn đối tượng đã bị xóa mềm (Soft-deleted Target)
+        // withoutGlobalScopes() ở trên bỏ qua SoftDeletes scope để phân biệt lỗi "không tìm thấy"
+        // với lỗi "khác công ty" trong FMCS. Tuy nhiên, đối tượng đã bị xóa mềm (deleted_at != null)
+        // tuyệt đối KHÔNG được phép nhận tài sản. Gán target = null để từ chối và đảm bảo không làm
+        // biến dị bất kỳ thuộc tính nào của tài sản (Zero-Mutation), tương ứng bài test TC-CO-10.
+        // ==============================================================================
         if (isset($target) && ! empty($target->deleted_at)) {
             $target = null;
         }
@@ -1423,7 +1438,11 @@ class AssetsController extends Controller
             return response()->json(Helper::formatStandardApiResponse('error', $error_payload, 'Checkout target for asset '.e($asset->asset_tag).' is invalid - '.$error_payload['target_type'].' does not exist.'));
         }
 
-        // In FMCS mode, enforce explicit same-company target checks before mutating checkout state.
+        // ==============================================================================
+        // [TRỤ CỘT 2 - LỊCH SỬ LỖI & CVE]: Kiểm tra ranh giới đa công ty (Vá lỗ hổng GHSA-6hxf-hqrc-wfrp)
+        // Trong chế độ Strict FMCS, kiểm tra nghiêm ngặt tính tương thích giữa công ty của tài sản
+        // và công ty của đối tượng nhận trước khi làm biến đổi trạng thái cấp phát.
+        // ==============================================================================
         if ($mismatch = $this->checkoutCompanyMismatchResponse($asset, $target)) {
             return $mismatch;
         }
@@ -1442,17 +1461,16 @@ class AssetsController extends Controller
         //            $asset->location_id = $target->rtd_location_id;
         //        }
 
-        // Concurrency guard. availableForCheckout() above ran on an
-        // unlocked read, so two simultaneous checkout requests can both
-        // observe the asset as available and both proceed through
-        // checkOut(), producing duplicate checkout-history rows and
-        // double-incrementing checkout_counter on a single-assignment
-        // asset. Re-fetch the row under lockForUpdate INSIDE the
-        // transaction and re-check availability against the locked
-        // snapshot. Any concurrent checkout blocks on the row lock until
-        // this transaction commits, then sees the asset as no longer
-        // available. Mirrors the pattern in ConsumablesController::store
-        // (GHSA-x4g2-87xc-m5jm).
+        // ==============================================================================
+        // [TRỤ CỘT 1 - BÓC TÁCH MÃ NGUỒN TẦNG THẤP & TRỤ CỘT 3 - RỦI RO CẤP PHÁT TRÙNG (DOUBLE-ALLOCATION)]
+        // Khóa bi quan độc quyền hàng (Pessimistic Row Lock: lockForUpdate) bên trong DB::transaction.
+        // Do kiểm tra availableForCheckout() ở trên chạy trên bản đọc chưa khóa (unlocked read),
+        // hai request cấp phát đồng thời có thể cùng vượt qua kiểm tra và cùng tiến hành checkOut(),
+        // sinh ra 2 dòng lịch sử cấp phát trùng và tăng đúp bộ đếm checkout_counter.
+        // Việc bọc trong DB::transaction và gọi Asset::whereKey()->lockForUpdate()->first() phát ra
+        // câu lệnh SQL 'SELECT ... FOR UPDATE' trên MySQL InnoDB, biến luồng thứ 2 thành hàng đợi
+        // và bị từ chối ngay khi luồng thứ nhất commit (tương ứng kiểm thử TC-RC-01 & TC-RC-01B).
+        // ==============================================================================
         $wasCheckedOut = DB::transaction(function () use ($asset, $target, $checkout_at, $expected_checkin, $note, $asset_name): bool {
             $locked = Asset::whereKey($asset->id)->lockForUpdate()->first();
             if (! $locked || ! $locked->availableForCheckout()) {
@@ -1470,6 +1488,12 @@ class AssetsController extends Controller
     }
 
     /**
+     * Kịch bản / Chức năng: Thu hồi tài sản về kho, giải phóng người gán và phục hồi vị trí RTD location
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: checkin(Request $request, $asset_id): JsonResponse
+     * Nghiệp vụ: Thu hồi tài sản, hủy gán LicenseSeats, dọn sạch pending acceptances và tăng checkin_counter.
+     *
      * Checkin an asset
      *
      * @author [A. Gianotto] [<snipe@snipe.net>]
@@ -1484,6 +1508,12 @@ class AssetsController extends Controller
         $this->authorize('checkin', $asset);
 
         $target = $asset->assignedTo;
+        // ==============================================================================
+        // [TRỤ CỘT 4 - KIỂM TOÁN TEST NỀN & TRỤ CỘT 3 - TÍNH BẤT BIẾN CHỐNG CHECKIN LẶP (IDEMPOTENCY)]
+        // Chặn thu hồi tài sản chưa được cấp phát (đang ở trong kho) hoặc đã được thu hồi trước đó.
+        // Ngăn chặn việc bấm nút Checkin liên tiếp làm tăng sai lệch bộ đếm checkin_counter
+        // hoặc ghi đè thời điểm last_checkin (tương ứng bài test TC-CI-10).
+        // ==============================================================================
         if (is_null($target)) {
             return response()->json(Helper::formatStandardApiResponse('error', [
                 'asset_tag' => e($asset->asset_tag),
@@ -1506,6 +1536,11 @@ class AssetsController extends Controller
 
         $this->migrateLegacyLocations($asset);
 
+        // ==============================================================================
+        // [TRỤ CỘT 3 - RỦI RO DỮ LIỆU & PHỤC HỒI VỊ TRÍ KHO MẶC ĐỊNH (RTD LOCATION)]
+        // Khi thu hồi, tài sản tự động được đưa về vị trí kho mặc định (rtd_location_id),
+        // trừ khi có yêu cầu chuyển sang vị trí kho khác (tương ứng test TC-CI-02 & TC-CI-03).
+        // ==============================================================================
         $asset->location_id = $asset->rtd_location_id;
 
         if ($request->filled('location_id')) {
@@ -1527,11 +1562,20 @@ class AssetsController extends Controller
             $originalValues['action_date'] = $checkin_at;
         }
 
+        // ==============================================================================
+        // [TRỤ CỘT 3 - RỦI RO TÀI CHÍNH & GIẢI PHÓNG GHẾ BẢN QUYỀN (LICENSE SEATS)]
+        // Khi thu hồi máy tính/thiết bị, các ghế bản quyền phần mềm đắt tiền gán với tài sản
+        // bắt buộc phải được tự động giải phóng (assigned_to = null) để quay về quỹ bản quyền
+        // chung của doanh nghiệp, chống lãng phí chi phí CNTT (tương ứng bài test TC-CI-04).
+        // ==============================================================================
         $asset->licenseseats->each(function (LicenseSeat $seat) {
             $seat->update(['assigned_to' => null]);
         });
 
-        // Get all pending Acceptances for this asset and delete them
+        // ==============================================================================
+        // [TRỤ CỘT 3 - TOÀN VẸN DỮ LIỆU]: Tự động dọn sạch các bản ghi ký nhận đang chờ
+        // Dọn dẹp toàn bộ CheckoutAcceptance ở trạng thái pending gắn với tài sản này (TC-CI-07).
+        // ==============================================================================
         CheckoutAcceptance::pending()
             ->whereHasMorph(
                 'checkoutable',
@@ -1547,13 +1591,18 @@ class AssetsController extends Controller
 
         if ($asset->save()) {
 
-            // Update the location of any child assets
+            // ==============================================================================
+            // [TRỤ CỘT 3 - ĐỒNG BỘ QUAN HỆ]: Tự động cập nhật vị trí cho các tài sản con (Child Assets)
+            // Toàn bộ linh kiện/tài sản con gắn vào tài sản này cũng được chuyển về cùng vị trí kho (TC-CI-05).
+            // ==============================================================================
             Asset::where('assigned_type', Asset::class)
                 ->where('assigned_to', $asset->id)
                 ->update(['location_id' => $asset->location_id]);
 
+            // [TRỤ CỘT 1 - BÓC TÁCH MÃ NGUỒN]: Kích hoạt sự kiện kiểm toán CheckoutableCheckedIn
             event(new CheckoutableCheckedIn($asset, $target, auth()->user(), $request->input('note'), $checkin_at, $originalValues));
 
+            // [TRỤ CỘT 2 - GIAO THỨC HTTP CONTRACT]: Luôn trả về HTTP 200 kèm payload JSON chuẩn hóa
             return response()->json(Helper::formatStandardApiResponse('success', [
                 'asset_tag' => e($asset->asset_tag),
                 'model' => e($asset->model->name),
@@ -1565,6 +1614,12 @@ class AssetsController extends Controller
     }
 
     /**
+     * Kịch bản / Chức năng: Thu hồi tài sản nhanh qua Barcode Scanner QuickScan (Checkin by Tag / Body)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: checkinByTag(Request $request, $tag = null): JsonResponse
+     * Nghiệp vụ: Hỗ trợ thu hồi tài sản qua máy quét mã vạch bằng URL param hoặc request body.
+     *
      * Checkin an asset by asset tag
      *
      * @author [A. Janes] [<ajanes@adagiohealth.org>]
@@ -1591,11 +1646,10 @@ class AssetsController extends Controller
     }
 
     /**
-     * Body-based asset lookup for the quickscan-checkin path. Mirrors the
-     * audit-side resolveAuditAssetFromBody: prefer checkin_key +
-     * checkin_by_field (serial gated on unique_serial), fall back to the
-     * legacy `asset_tag` field, otherwise return null. The URL-bound tag
-     * path still wins when the caller uses the /bytag/{tag}/checkin route.
+     * [TRỤ CỘT 4 - KIỂM TOÁN TEST NỀN & KHẢO SÁT ENDPOINT QUICKSCAN BARCODE SCANNER]
+     * Tra cứu tài sản phục vụ tính năng quét mã vạch nhanh (QuickScan Checkin).
+     * Ưu tiên tra cứu theo checkin_key + checkin_by_field (hỗ trợ số sê-ri khi bật unique_serial),
+     * sau đó dự phòng trường asset_tag truyền thống để tương thích ngược với các máy quét cũ.
      */
     private function resolveCheckinAssetFromBody(Request $request, ?string $tag): ?Asset
     {
@@ -1627,6 +1681,12 @@ class AssetsController extends Controller
     }
 
     /**
+     * Kịch bản / Chức năng: Kiểm toán tài sản và ghi nhật ký kiểm toán (Audit Asset)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: audit(UploadFileRequest $request, ?Asset $asset = null): JsonResponse
+     * Nghiệp vụ: Cập nhật thời điểm kiểm toán next_audit_date và lưu trữ bằng chứng kiểm toán.
+     *
      * Mark an asset as audited
      *
      * @author [A. Gianotto] [<snipe@snipe.net>]

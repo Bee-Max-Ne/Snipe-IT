@@ -71,6 +71,13 @@ class AssetCheckoutTest extends TestCase
 
     }
 
+    /**
+     * Kịch bản: Cấp phát tài sản yêu cầu quyền hạn Policy phù hợp (assets.checkout)
+     * Phân vùng: Phân vùng 1 — Quyền hạn Cấp phát
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_checking_out_asset_requires_correct_permission
+     * Loại kiểm thử: Security & Authorization (403 Forbidden)
+     */
     public function test_checking_out_asset_requires_correct_permission()
     {
         /** @var User $user */
@@ -84,6 +91,13 @@ class AssetCheckoutTest extends TestCase
             ->assertForbidden();
     }
 
+    /**
+     * Kịch bản: Không thể cấp phát tài sản không tồn tại trong hệ thống qua API
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_non_existent_asset_cannot_be_checked_out
+     * Loại kiểm thử: Negative Testing / Boundary
+     */
     public function test_non_existent_asset_cannot_be_checked_out()
     {
         $this->actingAsForApi(User::factory()->checkoutAssets()->create())
@@ -94,6 +108,13 @@ class AssetCheckoutTest extends TestCase
             ->assertStatusMessageIs('error');
     }
 
+    /**
+     * Kịch bản: Từ chối cấp phát tài sản khi tài sản đang ở trạng thái không khả dụng (đã mượn)
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_not_available_for_checkout_cannot_be_checked_out
+     * Loại kiểm thử: Negative Testing / State Conflict Prevention
+     */
     public function test_asset_not_available_for_checkout_cannot_be_checked_out()
     {
         $assetAlreadyCheckedOut = Asset::factory()->assignedToUser()->create();
@@ -106,6 +127,13 @@ class AssetCheckoutTest extends TestCase
             ->assertStatusMessageIs('error');
     }
 
+    /**
+     * Kịch bản: Từ chối cấp phát tài sản cho chính bản thân tài sản đó (tránh vòng lặp phụ thuộc)
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_cannot_be_checked_out_to_itself
+     * Loại kiểm thử: Negative Testing / Self-referencing Prevention
+     */
     public function test_asset_cannot_be_checked_out_to_itself()
     {
         $asset = Asset::factory()->create();
@@ -118,6 +146,13 @@ class AssetCheckoutTest extends TestCase
             ->assertStatusMessageIs('error');
     }
 
+    /**
+     * Kịch bản: Xác thực tham số đầu vào khi cấp phát tài sản (thiếu payload yêu cầu)
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_validation_when_checking_out_asset
+     * Loại kiểm thử: Validation / Negative Testing
+     */
     public function test_validation_when_checking_out_asset()
     {
         $this->actingAsForApi(User::factory()->checkoutAssets()->create())
@@ -127,6 +162,13 @@ class AssetCheckoutTest extends TestCase
         Event::assertNotDispatched(CheckoutableCheckedOut::class);
     }
 
+    /**
+     * Kịch bản: Hệ thống tự động suy luận đối tượng nhận là User khi bỏ qua checkout_to_type
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_infers_user_target_when_checkout_to_type_omitted
+     * Loại kiểm thử: Functional / Implicit Parameter Inference
+     */
     public function test_asset_checkout_infers_user_target_when_checkout_to_type_omitted()
     {
         $asset = Asset::factory()->create();
@@ -187,6 +229,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertEquals($warehouseLocation->id, $asset->location_id);
     }
 
+    /**
+     * Kịch bản: Hệ thống tự động suy luận đối tượng nhận là Asset khi bỏ qua checkout_to_type
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_infers_asset_target_when_checkout_to_type_omitted
+     * Loại kiểm thử: Functional / Implicit Parameter Inference
+     */
     public function test_asset_checkout_infers_asset_target_when_checkout_to_type_omitted()
     {
         $asset = Asset::factory()->create();
@@ -203,6 +252,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertTrue($asset->assignedTo()->is($target));
     }
 
+    /**
+     * Kịch bản: Hệ thống tự động suy luận đối tượng nhận là Location khi bỏ qua checkout_to_type
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_infers_location_target_when_checkout_to_type_omitted
+     * Loại kiểm thử: Functional / Implicit Parameter Inference
+     */
     public function test_asset_checkout_infers_location_target_when_checkout_to_type_omitted()
     {
         $asset = Asset::factory()->create();
@@ -219,6 +275,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertTrue($asset->assignedTo()->is($location));
     }
 
+    /**
+     * Kịch bản: Từ chối cấp phát khi truyền đồng thời nhiều đối tượng nhận (User và Location)
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_rejects_multiple_target_fields
+     * Loại kiểm thử: Negative Testing / Mutually Exclusive Validation
+     */
     public function test_asset_checkout_rejects_multiple_target_fields()
     {
         $asset = Asset::factory()->create();
@@ -240,6 +303,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertNull($asset->assigned_type);
     }
 
+    /**
+     * Kịch bản: Chặn cấp phát xuyên công ty khi bật hỗ trợ đầy đủ đa công ty (Strict FMCS)
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_cannot_checkout_across_companies_when_full_company_support_enabled
+     * Loại kiểm thử: Security & Data Isolation Testing
+     */
     public function test_cannot_checkout_across_companies_when_full_company_support_enabled()
     {
         $this->settings->enableMultipleFullCompanySupport();
@@ -275,6 +345,13 @@ class AssetCheckoutTest extends TestCase
         ]);
     }
 
+    /**
+     * Kịch bản: Chặn cấp phát qua mã thẻ tài sản (bytag) xuyên công ty trong môi trường FMCS
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_checkout_by_tag_cannot_checkout_across_companies_when_full_company_support_enabled
+     * Loại kiểm thử: Security & Data Isolation Testing
+     */
     public function test_checkout_by_tag_cannot_checkout_across_companies_when_full_company_support_enabled()
     {
         $this->settings->enableMultipleFullCompanySupport();
@@ -311,8 +388,10 @@ class AssetCheckoutTest extends TestCase
     }
 
     /**
-     * This data provider contains checkout targets along with the
-     * asset's expected location after the checkout process.
+     * DataProvider cung cấp ma trận dữ liệu đối tượng nhận đa hình (User, Asset, Location)
+     * Phân vùng: Phân vùng 1 — Data Provider
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: checkoutTargets
      */
     public static function checkoutTargets(): array
     {
@@ -380,6 +459,13 @@ class AssetCheckoutTest extends TestCase
         ];
     }
 
+    /**
+     * TC-CO-01A: KIỂM THỬ MA TRẬN CẤP PHÁT CHO MỌI ĐỐI TƯỢNG ĐA HÌNH VỚI ĐỦ TRƯỜNG DỮ LIỆU
+     * Phân vùng: Phân vùng 1 — Data-Driven Testing
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_can_be_checked_out
+     * Loại kiểm thử: Data-Driven / Polymorphic Target Testing
+     */
     #[DataProvider('checkoutTargets')]
     public function test_asset_can_be_checked_out(callable $data)
     {
@@ -423,6 +509,13 @@ class AssetCheckoutTest extends TestCase
         });
     }
 
+    /**
+     * Kịch bản: Cấp phát thành công cho người dùng thuộc cùng công ty thông qua bảng liên kết pivot
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_can_be_checked_out_to_user_in_same_company_via_pivot_when_fmcs_enabled
+     * Loại kiểm thử: Functional / Multi-company Permission
+     */
     public function test_asset_can_be_checked_out_to_user_in_same_company_via_pivot_when_fmcs_enabled()
     {
         // Regression: company check used to compare asset company_id to user's primary company_id only.
@@ -452,6 +545,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertEquals($target->id, $assetInCompanyC->assigned_to);
     }
 
+    /**
+     * Kịch bản: Từ chối cấp phát cho người dùng không thuộc công ty sở hữu tài sản khi bật FMCS
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_cannot_be_checked_out_to_user_whose_companies_exclude_asset_company_when_fmcs_enabled
+     * Loại kiểm thử: Security / Tenant Isolation
+     */
     public function test_asset_cannot_be_checked_out_to_user_whose_companies_exclude_asset_company_when_fmcs_enabled()
     {
         $this->settings->enableMultipleFullCompanySupport();
@@ -479,6 +579,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertNull($assetInCompanyC->assigned_to);
     }
 
+    /**
+     * Kịch bản: Cho phép cấp phát tài sản cho người dùng tự do (không thuộc công ty nào) ở chế độ Floater
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_can_be_checked_out_to_user_with_no_company_when_fmcs_enabled
+     * Loại kiểm thử: Business Logic / Floater Mode
+     */
     public function test_asset_can_be_checked_out_to_user_with_no_company_when_fmcs_enabled()
     {
         // In floater mode, users with no company associations can receive items from any company.
@@ -504,11 +611,25 @@ class AssetCheckoutTest extends TestCase
         $this->assertEquals($target->id, $assetInCompany->assigned_to);
     }
 
+    /**
+     * Kịch bản: Kiểm tra ghế bản quyền phần mềm được gán tự động khi cấp phát tài sản
+     * Phân vùng: Phân vùng 1 — Module API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_license_seats_are_assigned_to_user_upon_checkout
+     * Loại kiểm thử: Feature Incomplete / Placeholder
+     */
     public function test_license_seats_are_assigned_to_user_upon_checkout()
     {
         $this->markTestIncomplete('This is not implemented');
     }
 
+    /**
+     * Kịch bản: Tự động điền ngày hiện tại cho last_checkout nếu request không truyền lên
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_last_checkout_uses_current_date_if_not_provided
+     * Loại kiểm thử: Functional / Default Timestamp Inference
+     */
     public function test_last_checkout_uses_current_date_if_not_provided()
     {
         $asset = Asset::factory()->create(['last_checkout' => now()->subMonth()]);
@@ -524,6 +645,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertTrue((int) Carbon::parse($asset->last_checkout)->diffInSeconds(now(), true) < 2);
     }
 
+    /**
+     * Kịch bản: Cập nhật cờ có thể mượn (requestable) của tài sản khi truyền tham số trong API checkout
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_api_checkout_can_update_requestable_when_field_is_passed
+     * Loại kiểm thử: Functional / State Transition
+     */
     public function test_api_checkout_can_update_requestable_when_field_is_passed()
     {
         $asset = Asset::factory()->create(['requestable' => 1]);
@@ -540,6 +668,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertFalse((bool) $asset->fresh()->requestable);
     }
 
+    /**
+     * Kịch bản: Giữ nguyên cờ requestable của tài sản khi không truyền tham số trong request checkout
+     * Phân vùng: Phân vùng 1 — API Checkout
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_api_checkout_leaves_requestable_unchanged_when_field_is_omitted
+     * Loại kiểm thử: Functional / Invariant State Preservation
+     */
     public function test_api_checkout_leaves_requestable_unchanged_when_field_is_omitted()
     {
         $asset = Asset::factory()->create(['requestable' => 1]);
@@ -555,6 +690,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertTrue((bool) $asset->fresh()->requestable);
     }
 
+    /**
+     * Kịch bản: Chặn cấp phát tài sản không thuộc công ty nào cho người dùng có công ty trong chế độ Strict FMCS
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_null_company_asset_cannot_be_checked_out_to_companied_user_when_fmcs_enabled_without_floater
+     * Loại kiểm thử: Security / Boundary Enforcement
+     */
     public function test_null_company_asset_cannot_be_checked_out_to_companied_user_when_fmcs_enabled_without_floater()
     {
         $this->settings->enableMultipleFullCompanySupport();
@@ -577,6 +719,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertNull($nullCompanyAsset->fresh()->assigned_to);
     }
 
+    /**
+     * Kịch bản: Cho phép cấp phát tài sản null-company cho người dùng có công ty khi bật Floater Mode
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_null_company_asset_can_be_checked_out_to_companied_user_when_floater_enabled
+     * Loại kiểm thử: Business Logic / Floater Mode
+     */
     public function test_null_company_asset_can_be_checked_out_to_companied_user_when_floater_enabled()
     {
         $this->settings->enableFloaterMode();
@@ -598,18 +747,11 @@ class AssetCheckoutTest extends TestCase
     }
 
     /**
-     * GHSA-6hxf-hqrc-wfrp regression coverage: the reporter's PoC
-     * exactly. An empty-pivot ("null tenant") actor holding assets.checkout
-     * would previously succeed at checking out a null-company asset to a
-     * companied user in any other company under strict FMCS, because
-     * CompanyableTrait::canCheckoutTo used $target->companies()->count()
-     * to detect an uncompanied target. That subquery re-applied the actor's
-     * Company::CompanyableScope, which for an empty-pivot actor degenerates
-     * to whereNull('companies.id') and matches zero rows, making every
-     * target look pivot-less. The fix delegates to
-     * User::canReceiveFromCompany(null), which reads company_user directly
-     * via DB::table and correctly rejects a companied target under strict
-     * mode.
+     * Kịch bản: Actor có pivot rỗng không thể cấp phát tài sản null-company cho user có công ty (Vá lỗ hổng GHSA-6hxf-hqrc-wfrp)
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS / Security Hardening
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_empty_pivot_actor_cannot_check_out_null_company_asset_to_companied_user_under_strict_fmcs
+     * Loại kiểm thử: Regression Testing / Security Fix (GHSA-6hxf-hqrc-wfrp)
      */
     public function test_empty_pivot_actor_cannot_check_out_null_company_asset_to_companied_user_under_strict_fmcs()
     {
@@ -638,6 +780,13 @@ class AssetCheckoutTest extends TestCase
         Event::assertNotDispatched(CheckoutableCheckedOut::class);
     }
 
+    /**
+     * Kịch bản: Actor có pivot rỗng được phép cấp phát tài sản null-company cho target có pivot rỗng
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_empty_pivot_actor_can_check_out_null_company_asset_to_empty_pivot_user_under_strict_fmcs
+     * Loại kiểm thử: Positive Control / Namespace Permission
+     */
     public function test_empty_pivot_actor_can_check_out_null_company_asset_to_empty_pivot_user_under_strict_fmcs()
     {
         // Positive control for the fix. The "both pivot-less" case is the
@@ -662,6 +811,13 @@ class AssetCheckoutTest extends TestCase
         $this->assertEquals($emptyPivotTarget->id, $nullCompanyAsset->fresh()->assigned_to);
     }
 
+    /**
+     * Kịch bản: Actor có pivot rỗng được phép cấp phát tài sản null-company cho user có công ty khi bật Floater Mode
+     * Phân vùng: Phân vùng 1 — Multi-company FMCS
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_empty_pivot_actor_can_check_out_null_company_asset_to_companied_user_under_floater_mode
+     * Loại kiểm thử: Positive Testing / Floater Mode
+     */
     public function test_empty_pivot_actor_can_check_out_null_company_asset_to_companied_user_under_floater_mode()
     {
         // Floater mode is the setting that legitimately opens null-company

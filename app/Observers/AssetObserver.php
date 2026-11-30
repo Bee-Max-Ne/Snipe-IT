@@ -10,10 +10,27 @@ use App\Models\Setting;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * ==============================================================================
+ * BỘ LẮNG NGHE SỰ KIỆN VÒNG ĐỜI TÀI SẢN (ASSET OBSERVER)
+ * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+ * Do: 2312718: Phạm Nguyễn Ngọc Phước (Lead QA - Nhóm 05)
+ * 
+ * Mục tiêu:
+ * Đảm bảo tính toàn vẹn dữ liệu (Zero-Mutation), tự động tạo bản ghi action_logs
+ * khi tài sản thay đổi trạng thái, đồng bộ OrderItem khi cập nhật giá mua, và chặn
+ * việc ghi trùng nhật ký kiểm toán trong quy trình checkout/checkin.
+ * ==============================================================================
+ */
 class AssetObserver
 {
     /**
-     * Listen to the Asset updating event. This fires automatically every time an existing asset is saved.
+     * [TRỤ CỘT 1 - BÓC TÁCH MÃ NGUỒN TẦNG THẤP & TRỤ CỘT 3 - TOÀN VẸN NHẬT KÝ KIỂM TOÁN ACTION_LOGS]
+     * Kịch bản / Chức năng: Lắng nghe sự kiện cập nhật tài sản (updating) và ghi nhật ký kiểm toán action_logs
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: updating(Asset $asset)
+     * Nghiệp vụ: Chặn ghi log update trùng lặp khi tăng counter checkout/checkin/requests_counter.
      *
      * @return void
      */
@@ -26,7 +43,7 @@ class AssetObserver
         $same_requests_counter = false;
         $restoring_or_deleting = false;
 
-        // This is a gross hack to prevent the double logging when restoring an asset
+        // [TRỤ CỘT 3 - TÍNH TOÀN VẸN DỮ LIỆU]: Ngăn chặn ghi đúp nhật ký khi khôi phục tài sản bị xóa
         if (array_key_exists('deleted_at', $attributes) && array_key_exists('deleted_at', $attributesOriginal)) {
             $restoring_or_deleting = (($attributes['deleted_at'] != $attributesOriginal['deleted_at']));
         }
@@ -39,18 +56,15 @@ class AssetObserver
             $same_checkin_counter = (($attributes['checkin_counter'] == $attributesOriginal['checkin_counter']));
         }
 
-        // requests_counter is a denorm bump fired by CreateCheckoutRequestAction /
-        // CancelCheckoutRequestAction. The `requested` and `request canceled`
-        // actionlogs those actions write already cover the user-visible history;
-        // this gate keeps the counter save from adding a redundant `update` row
-        // for the same event.
+        // [TRỤ CỘT 1 & TRỤ CỘT 3]: requests_counter tăng/giảm qua CreateCheckoutRequestAction / CancelCheckoutRequestAction.
+        // Các action này đã ghi log 'requested' / 'request canceled'; chốt chặn này ngăn việc tăng counter
+        // tạo thêm một bản ghi 'update' dư thừa cho cùng một sự kiện (kiểm chứng tại TC-CO-05).
         if (array_key_exists('requests_counter', $attributes) && array_key_exists('requests_counter', $attributesOriginal)) {
             $same_requests_counter = (($attributes['requests_counter'] == $attributesOriginal['requests_counter']));
         }
 
-        // If the asset isn't being checked out, log the update.
-        // (Checkout/checkin/audit actions already create their own log entries; the audit
-        // path uses unsetEventDispatcher() so it never reaches this observer.)
+        // [TRỤ CỘT 1]: Nếu tài sản không nằm trong luồng checkout/checkin, ghi nhận nhật ký cập nhật (update).
+        // Các thao tác checkout/checkin/audit đã tự ghi action_log riêng; luồng audit dùng unsetEventDispatcher().
         if (array_key_exists('assigned_to', $attributes) && array_key_exists('assigned_to', $attributesOriginal)
             && ($attributes['assigned_to'] == $attributesOriginal['assigned_to'])
             && ($same_checkout_counter) && ($same_checkin_counter) && ($same_requests_counter)
@@ -80,9 +94,11 @@ class AssetObserver
     }
 
     /**
-     * Listen to the Asset created event, and increment
-     * the next_auto_tag_base value in the settings table when i
-     * a new asset is created.
+     * Kịch bản / Chức năng: Lắng nghe sự kiện tạo mới tài sản (created), tự động tăng mã tag và tạo đơn hàng OrderItem
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: created(Asset $asset)
+     * Nghiệp vụ: Khởi tạo dữ liệu kiểm toán ban đầu và tăng next_auto_tag_base.
      *
      * @return void
      */
@@ -179,6 +195,12 @@ class AssetObserver
     }
 
     /**
+     * Kịch bản / Chức năng: Đồng bộ OrderItem tương ứng khi chi phí mua hoặc số đơn hàng tài sản thay đổi
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: updated(Asset $asset)
+     * Nghiệp vụ: Đảm bảo tính nhất quán dữ liệu tài chính giữa Asset và OrderItem.
+     *
      * Keep the asset's linked OrderItem (and its parent Order) in
      * step with edits to `purchase_cost` / `order_number` so downstream
      * order-side reads (lastOrderDefaults, order-based reports) don't
@@ -262,7 +284,11 @@ class AssetObserver
     }
 
     /**
-     * Listen to the Asset deleting event.
+     * Kịch bản / Chức năng: Xử lý sự kiện xóa tài sản (deleting) và ghi nhật ký kiểm toán
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: deleting(Asset $asset)
+     * Nghiệp vụ: Ghi nhận vết xóa tài sản phục vụ truy vết kiểm toán và quản lý vòng đời.
      *
      * @return void
      */
@@ -285,7 +311,11 @@ class AssetObserver
     }
 
     /**
-     * Listen to the Asset deleting event.
+     * Kịch bản / Chức năng: Xử lý sự kiện khôi phục tài sản bị xóa mềm (restoring)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: restoring(Asset $asset)
+     * Nghiệp vụ: Ghi nhật ký restore và ngăn chặn hành vi double logging.
      *
      * @return void
      */
@@ -301,6 +331,12 @@ class AssetObserver
     }
 
     /**
+     * Kịch bản / Chức năng: Lắng nghe sự kiện trước khi lưu tài sản (saving)
+     * Phân vùng: Phân vùng 1 — Module API Checkout / Checkin & Cấp phát / Thu hồi
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: saving(Asset $asset)
+     * Nghiệp vụ: Chuẩn hóa tính toán ngày hết hạn vòng đời EOL trước khi lưu vào CSDL.
+     *
      * Executes every time an asset is saved.
      *
      * This matters specifically because any database fields affected here MUST already exist on

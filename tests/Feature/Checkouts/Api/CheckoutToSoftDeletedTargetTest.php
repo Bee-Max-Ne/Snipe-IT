@@ -31,6 +31,13 @@ class CheckoutToSoftDeletedTargetTest extends TestCase
     // Asset checkout
     // -------------------------------------------------------------------------
 
+    /**
+     * Kịch bản: Từ chối cấp phát tài sản cho người dùng đã bị xóa mềm (Soft-deleted User Target)
+     * Phân vùng: Phân vùng 1 — Data Integrity & Zero-Mutation
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_rejects_soft_deleted_user_target
+     * Loại kiểm thử: Negative Boundary / Soft-delete Guard
+     */
     public function test_asset_checkout_rejects_soft_deleted_user_target()
     {
         $asset = Asset::factory()->create();
@@ -53,6 +60,13 @@ class CheckoutToSoftDeletedTargetTest extends TestCase
         ]);
     }
 
+    /**
+     * Kịch bản: Từ chối cấp phát tài sản cho tài sản khác đã bị xóa mềm (Soft-deleted Asset Target)
+     * Phân vùng: Phân vùng 1 — Data Integrity & Zero-Mutation
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_rejects_soft_deleted_asset_target
+     * Loại kiểm thử: Negative Boundary / Polymorphic Soft-delete Guard
+     */
     public function test_asset_checkout_rejects_soft_deleted_asset_target()
     {
         $asset = Asset::factory()->create();
@@ -76,6 +90,13 @@ class CheckoutToSoftDeletedTargetTest extends TestCase
         ]);
     }
 
+    /**
+     * Kịch bản: Từ chối cấp phát tài sản cho địa điểm đã bị xóa mềm (Soft-deleted Location Target)
+     * Phân vùng: Phân vùng 1 — Data Integrity & Zero-Mutation
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_rejects_soft_deleted_location_target
+     * Loại kiểm thử: Negative Boundary / Location Soft-delete Guard
+     */
     public function test_asset_checkout_rejects_soft_deleted_location_target()
     {
         // Reporter flagged this case as "unverified due to FMCS mismatch" but
@@ -189,6 +210,13 @@ class CheckoutToSoftDeletedTargetTest extends TestCase
     // Happy paths (make sure the fix doesn't over-block)
     // -------------------------------------------------------------------------
 
+    /**
+     * Kịch bản: Cấp phát thành công cho người dùng đang hoạt động (không bị xóa mềm)
+     * Phân vùng: Phân vùng 1 — Positive Control / Baseline
+     * Do: 2312718: Phạm Nguyễn Ngọc Phước
+     * Phương thức: test_asset_checkout_still_works_with_live_user_target
+     * Loại kiểm thử: Positive Testing / Baseline
+     */
     public function test_asset_checkout_still_works_with_live_user_target()
     {
         $asset = Asset::factory()->create();

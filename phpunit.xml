@@ -32,11 +32,13 @@
       <directory suffix=".php">app/</directory>
     </include>
   </source>
-    <coverage processUncoveredFiles="true">
-        <directory suffix=".php">app/</directory>
-        <report>
-            <html outputDirectory="coverage/html"/> 
-            <clover outputFile="coverage/clover.xml"/>
-        </report>
-    </coverage>
+  <!-- Bật khối coverage bên dưới khi môi trường PHP có cài đặt driver Xdebug hoặc PCOV -->
+  <!--
+  <coverage>
+    <report>
+      <html outputDirectory="coverage/html"/>
+      <clover outputFile="coverage/clover.xml"/>
+    </report>
+  </coverage>
+  -->
 </phpunit>

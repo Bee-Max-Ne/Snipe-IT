@@ -34,6 +34,7 @@ class AssetCheckoutRaceGuardTest extends TestCase
     /**
      * Kịch bản: Cấp phát lần hai cho tài sản đã được gán giữa chừng không làm tăng bộ đếm
      * Phân vùng: Phân vùng 1 — API Checkout
+     * Trụ cột: Trụ cột 3 — Đánh giá rủi ro nghiệp vụ & dữ liệu (Chống Double-Allocation)
      * Do: 2312718: Phạm Nguyễn Ngọc Phước
      * Loại kiểm thử: Regression Testing / Race Condition Prevention
      */
@@ -57,6 +58,7 @@ class AssetCheckoutRaceGuardTest extends TestCase
     /**
      * Kịch bản: Cấp phát lần hai cho tài sản đã được gán không được phát sự kiện CheckoutableCheckedOut
      * Phân vùng: Phân vùng 1 — API Checkout
+     * Trụ cột: Trụ cột 3 — Đánh giá rủi ro nghiệp vụ & dữ liệu (Triệt tiêu tác dụng phụ side-effects)
      * Do: 2312718: Phạm Nguyễn Ngọc Phước
      * Loại kiểm thử: Event Integrity / Side-effect Suppression
      */
@@ -81,6 +83,7 @@ class AssetCheckoutRaceGuardTest extends TestCase
     /**
      * TC-RC-01B: KIỂM CHỨNG CÂU LỆNH SELECT ... FOR UPDATE PHÁT RA TRONG GIAO DỊCH MYSQL
      * Phân vùng: Phân vùng 1 — Khóa bi quan Concurrency
+     * Trụ cột: Trụ cột 1 — Đầu tư bóc tách mã nguồn CSDL tầng thấp (lockForUpdate)
      * Do: 2312718: Phạm Nguyễn Ngọc Phước
      * Kỹ thuật: SQL Query Audit trên MySQL thật K16 Testcontainers
      * Mục tiêu: Soi vết nhật ký truy vấn để chứng minh mệnh đề khóa độc quyền hàng (X-Lock)
@@ -124,6 +127,7 @@ class AssetCheckoutRaceGuardTest extends TestCase
     /**
      * TC-RC-01: MÔ PHỎNG 2 KẾT NỐI SONG SONG ĐỘC LẬP TRANH CHẤP CÙNG 1 TÀI SẢN
      * Phân vùng: Phân vùng 1 — Concurrency Race Guard
+     * Trụ cột: Trụ cột 4 — Khảo sát test nền, mô phỏng 2 kết nối song song trên K16 Testcontainers
      * Do: 2312718: Phạm Nguyễn Ngọc Phước
      * Kỹ thuật: Mô phỏng 2 tiến trình độc lập (Worker 1 và Worker 2) trên MySQL InnoDB K16
      * 
